@@ -1,0 +1,91 @@
+---
+- name: Install and Configure Nginx (8080) and MySQL
+  hosts: myservers
+  become: yes
+  tasks:
+
+    # ----------- SYSTEM UPDATE -----------
+    - name: Update apt cache
+      apt:
+        update_cache: yes
+      when: ansible_os_family == "Debian"
+
+    # ----------- NGINX SETUP -----------
+    - name: Stop Apache if running
+      service:
+        name: apache2
+        state: stopped
+        enabled: no
+      ignore_errors: yes
+
+    - name: Stop default Nginx if running
+      service:
+        name: nginx
+        state: stopped
+      ignore_errors: yes
+
+    - name: Install Nginx
+      apt:
+        name: nginx
+        state: present
+      when: ansible_os_family == "Debian"
+
+    - name: Configure Nginx to use port 8080
+      lineinfile:
+        path: /etc/nginx/sites-available/default
+        regexp: '^\s*listen 80 default_server;'
+        line: '    listen 8080 default_server;'
+        backrefs: yes
+
+    - name: Configure Nginx IPv6 to use port 8080
+      lineinfile:
+        path: /etc/nginx/sites-available/default
+        regexp: '^\s*listen \[::\]:80 default_server;'
+        line: '    listen [::]:8080 default_server;'
+        backrefs: yes
+
+    - name: Test Nginx configuration
+      command: nginx -t
+      register: nginx_test
+      ignore_errors: yes
+
+    - name: Ensure Nginx is started and enabled
+      service:
+        name: nginx
+        state: started
+        enabled: yes
+      when: nginx_test.rc == 0
+
+    # ----------- MYSQL SETUP -----------
+    - name: Preseed MySQL root password
+      debconf:
+        name: 'mysql-server'
+        question: 'mysql-server/root_password'
+        value: 'tutor@9090'
+        vtype: 'password'
+
+    - name: Preseed MySQL root password (confirm)
+      debconf:
+        name: 'mysql-server'
+        question: 'mysql-server/root_password_again'
+        value: 'tutor@9090'
+        vtype: 'password'
+
+    - name: Install MySQL server
+      apt:
+        name: mysql-server
+        state: present
+      when: ansible_os_family == "Debian"
+
+    - name: Install Python MySQL module
+      apt:
+        name: python3-pymysql
+        state: present
+      when: ansible_os_family == "Debian"
+
+    - name: Ensure MySQL is started and enabled
+      service:
+        name: mysql
+        state: started
+        enabled: yes
+
